@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <title>Liqua-Sto</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>Liqua-Sto</h1>
+      <p class="tagline">Points you to the nearest liquor store.</p>
+    </header>
+
+    <section class="compass-wrap" aria-live="polite">
+      <div class="compass" id="compass">
+        <div class="dial" id="dial">
+          <span class="cardinal n">N</span>
+          <span class="cardinal e">E</span>
+          <span class="cardinal s">S</span>
+          <span class="cardinal w">W</span>
+          <div class="needle" id="needle">
+            <div class="needle-head"></div>
+            <div class="needle-tail"></div>
+          </div>
+        </div>
+        <div class="hub"></div>
+      </div>
+    </section>
+
+    <section class="info">
+      <p class="status" id="status">Tap Start to find the nearest store.</p>
+      <h2 class="store-name" id="storeName" hidden></h2>
+      <p class="store-meta" id="storeMeta" hidden></p>
+      <p class="heading-note" id="headingNote" hidden></p>
+    </section>
+
+    <section class="controls">
+      <button id="startBtn" class="primary">Start</button>
+      <button id="refreshBtn" hidden>Refresh</button>
+      <a id="mapsLink" class="button" target="_blank" rel="noopener" hidden>Open in Maps</a>
+    </section>
+
+    <footer>
+      <small>Store data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, via Overpass API.</small>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

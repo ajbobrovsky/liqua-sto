@@ -1,0 +1,255 @@
+(() => {
+  "use strict";
+
+  // ---------- Config ----------
+  // Tried in order; a mirror that errors or returns a non-JSON page is skipped.
+  const OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  ];
+  const SEARCH_RADII_M = [2000, 5000, 15000, 40000];
+  const REQUERY_DISTANCE_M = 250; // re-search when the user has moved this far
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const dialEl = $("dial");
+  const needleEl = $("needle");
+  const statusEl = $("status");
+  const storeNameEl = $("storeName");
+  const storeMetaEl = $("storeMeta");
+  const headingNoteEl = $("headingNote");
+  const startBtn = $("startBtn");
+  const refreshBtn = $("refreshBtn");
+  const mapsLink = $("mapsLink");
+
+  // ---------- State ----------
+  let position = null;      // { lat, lon }
+  let lastQueryPos = null;  // position used for the last Overpass query
+  let store = null;         // { name, lat, lon, tags }
+  let heading = null;       // device heading in degrees clockwise from north, or null
+  let searching = false;
+
+  // ---------- Geometry ----------
+  const toRad = (d) => (d * Math.PI) / 180;
+  const toDeg = (r) => (r * 180) / Math.PI;
+
+  function distanceM(a, b) {
+    const R = 6371000;
+    const dLat = toRad(b.lat - a.lat);
+    const dLon = toRad(b.lon - a.lon);
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function bearingDeg(a, b) {
+    const φ1 = toRad(a.lat), φ2 = toRad(b.lat);
+    const Δλ = toRad(b.lon - a.lon);
+    const y = Math.sin(Δλ) * Math.cos(φ2);
+    const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function formatDistance(m) {
+    if (m < 1000) return `${Math.round(m)} m`;
+    return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
+  }
+
+  // ---------- UI ----------
+  function setStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.classList.toggle("error", isError);
+  }
+
+  function render() {
+    // Dial rotates opposite to heading so "N" stays pointing at true north.
+    const h = heading ?? 0;
+    dialEl.style.transform = `rotate(${-h}deg)`;
+
+    if (store && position) {
+      const brg = bearingDeg(position, store);
+      const dist = distanceM(position, store);
+      needleEl.style.transform = `rotate(${brg}deg)`;
+      needleEl.classList.add("active");
+
+      storeNameEl.textContent = store.name;
+      storeNameEl.hidden = false;
+      storeMetaEl.textContent = `${formatDistance(dist)} away · bearing ${Math.round(brg)}°`;
+      storeMetaEl.hidden = false;
+
+      mapsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${store.lat},${store.lon}`;
+      mapsLink.hidden = false;
+    } else {
+      needleEl.classList.remove("active");
+      storeNameEl.hidden = true;
+      storeMetaEl.hidden = true;
+      mapsLink.hidden = true;
+    }
+
+    headingNoteEl.hidden = heading !== null;
+    headingNoteEl.textContent =
+      "No compass heading available — the dial is fixed with north up. Hold the phone flat and face north to orient yourself.";
+  }
+
+  // ---------- Overpass ----------
+  function buildQuery(lat, lon, radius) {
+    return `[out:json][timeout:25];
+(
+  node["shop"="alcohol"](around:${radius},${lat},${lon});
+  way["shop"="alcohol"](around:${radius},${lat},${lon});
+);
+out center tags;`;
+  }
+
+  async function overpass(query) {
+    let lastErr;
+    for (const url of OVERPASS_ENDPOINTS) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "data=" + encodeURIComponent(query),
+        });
+        if (!res.ok) throw new Error(`Overpass ${res.status}`);
+        // Some mirrors return an HTML error page with HTTP 200; treat that as a failure.
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(`Overpass returned non-JSON from ${url}`);
+        }
+        if (!Array.isArray(data.elements)) {
+          throw new Error(data.remark || data.error || `Overpass bad response from ${url}`);
+        }
+        return data;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr ?? new Error("Overpass unavailable");
+  }
+
+  function elementToStore(el) {
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (lat == null || lon == null) return null;
+    const t = el.tags || {};
+    return {
+      name: t.name || t.brand || "Unnamed liquor store",
+      lat, lon,
+      tags: t,
+    };
+  }
+
+  async function findNearest(pos) {
+    for (const radius of SEARCH_RADII_M) {
+      setStatus(`Searching within ${formatDistance(radius)}…`);
+      const data = await overpass(buildQuery(pos.lat, pos.lon, radius));
+      const stores = (data.elements || []).map(elementToStore).filter(Boolean);
+      if (stores.length) {
+        stores.sort((a, b) => distanceM(pos, a) - distanceM(pos, b));
+        return stores[0];
+      }
+    }
+    return null;
+  }
+
+  async function search(force = false) {
+    if (!position || searching) return;
+    if (!force && lastQueryPos && distanceM(lastQueryPos, position) < REQUERY_DISTANCE_M) return;
+
+    searching = true;
+    refreshBtn.disabled = true;
+    try {
+      const found = await findNearest(position);
+      lastQueryPos = { ...position };
+      store = found;
+      if (found) {
+        setStatus("Nearest liquor store:");
+      } else {
+        setStatus(`No liquor stores found within ${formatDistance(SEARCH_RADII_M.at(-1))}.`, true);
+      }
+    } catch (e) {
+      console.error(e);
+      setStatus("Couldn't reach the store database. Check your connection and try Refresh.", true);
+    } finally {
+      searching = false;
+      refreshBtn.disabled = false;
+      render();
+    }
+  }
+
+  // ---------- Geolocation ----------
+  function startGeolocation() {
+    if (!("geolocation" in navigator)) {
+      setStatus("Geolocation isn't supported in this browser.", true);
+      return;
+    }
+    setStatus("Getting your location…");
+    navigator.geolocation.watchPosition(
+      (p) => {
+        position = { lat: p.coords.latitude, lon: p.coords.longitude };
+        render();
+        search();
+      },
+      (err) => {
+        const msg =
+          err.code === err.PERMISSION_DENIED
+            ? "Location permission denied. Allow location access and reload."
+            : "Couldn't get your location. Make sure GPS is on and you're on HTTPS.";
+        setStatus(msg, true);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+    );
+  }
+
+  // ---------- Device heading ----------
+  function onOrientation(e) {
+    let h = null;
+    if (typeof e.webkitCompassHeading === "number" && !Number.isNaN(e.webkitCompassHeading)) {
+      // iOS Safari: degrees clockwise from magnetic north.
+      h = e.webkitCompassHeading;
+    } else if (e.absolute === true && typeof e.alpha === "number") {
+      // Android / spec-compliant absolute orientation: alpha is counter-clockwise from north.
+      h = (360 - e.alpha) % 360;
+    }
+    if (h !== null) {
+      heading = h;
+      render();
+    }
+  }
+
+  async function startHeading() {
+    // iOS 13+ needs an explicit permission request from a user gesture.
+    if (typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function") {
+      try {
+        const state = await DeviceOrientationEvent.requestPermission();
+        if (state !== "granted") return;
+      } catch {
+        return;
+      }
+    }
+    if ("ondeviceorientationabsolute" in window) {
+      window.addEventListener("deviceorientationabsolute", onOrientation, true);
+    } else {
+      window.addEventListener("deviceorientation", onOrientation, true);
+    }
+  }
+
+  // ---------- Wire up ----------
+  startBtn.addEventListener("click", async () => {
+    startBtn.hidden = true;
+    refreshBtn.hidden = false;
+    await startHeading();
+    startGeolocation();
+  });
+
+  refreshBtn.addEventListener("click", () => search(true));
+
+  render();
+})();
