@@ -5,10 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121212">
   <title>Liqua-Sto</title>
+
+  <!-- Add to Home Screen -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Liqua-Sto">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="app">
+    <div class="nearby" id="nearby" hidden>
+      <button id="nearbyToggle" class="nearby-toggle" aria-expanded="false" aria-controls="nearbyList">Nearby ▾</button>
+      <ul id="nearbyList" class="nearby-list" hidden></ul>
+    </div>
+
     <header>
       <h1>Liqua-Sto</h1>
       <p class="tagline">Points you to the nearest liquor store.</p>
@@ -22,8 +37,10 @@
           <span class="cardinal s">S</span>
           <span class="cardinal w">W</span>
           <div class="needle" id="needle">
-            <div class="needle-head"></div>
-            <div class="needle-tail"></div>
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <polygon points="50,6 41,50 59,50" fill="var(--needle)"/>
+              <polygon points="50,94 41,50 59,50" fill="var(--needle-tail)"/>
+            </svg>
           </div>
         </div>
         <div class="hub"></div>

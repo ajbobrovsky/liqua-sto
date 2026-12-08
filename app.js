@@ -23,11 +23,17 @@
   const startBtn = $("startBtn");
   const refreshBtn = $("refreshBtn");
   const mapsLink = $("mapsLink");
+  const nearbyEl = $("nearby");
+  const nearbyToggle = $("nearbyToggle");
+  const nearbyList = $("nearbyList");
+
+  const NEARBY_COUNT = 5;
 
   // ---------- State ----------
   let position = null;      // { lat, lon }
   let lastQueryPos = null;  // position used for the last Overpass query
-  let store = null;         // { name, lat, lon, tags }
+  let stores = [];          // nearest-first list of { name, lat, lon, tags }
+  let store = null;         // the selected target (default: stores[0])
   let heading = null;       // device heading in degrees clockwise from north, or null
   let searching = false;
   let geoWatchId = null;
@@ -93,6 +99,42 @@
     headingNoteEl.hidden = heading !== null;
     headingNoteEl.textContent =
       "No compass heading available — the dial is fixed with north up. Hold the phone flat and face north to orient yourself.";
+
+    renderNearby();
+  }
+
+  function renderNearby() {
+    if (!position || stores.length === 0) {
+      nearbyEl.hidden = true;
+      return;
+    }
+    nearbyEl.hidden = false;
+    nearbyList.replaceChildren(
+      ...stores.slice(0, NEARBY_COUNT).map((s, i) => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.classList.toggle("selected", s === store);
+        btn.dataset.index = String(i);
+
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = s.name;
+        const dist = document.createElement("span");
+        dist.className = "dist";
+        dist.textContent = formatDistance(distanceM(position, s));
+
+        btn.append(name, dist);
+        li.append(btn);
+        return li;
+      })
+    );
+  }
+
+  function setNearbyOpen(open) {
+    nearbyList.hidden = !open;
+    nearbyToggle.setAttribute("aria-expanded", String(open));
+    nearbyToggle.textContent = open ? "Nearby ▴" : "Nearby ▾";
   }
 
   // ---------- Overpass ----------
@@ -146,17 +188,18 @@ out center tags;`;
     };
   }
 
-  async function findNearest(pos) {
+  // Returns stores sorted nearest-first (empty if none within the largest radius).
+  async function findNearby(pos) {
     for (const radius of SEARCH_RADII_M) {
       setStatus(`Searching within ${formatDistance(radius)}…`);
       const data = await overpass(buildQuery(pos.lat, pos.lon, radius));
-      const stores = (data.elements || []).map(elementToStore).filter(Boolean);
-      if (stores.length) {
-        stores.sort((a, b) => distanceM(pos, a) - distanceM(pos, b));
-        return stores[0];
+      const found = (data.elements || []).map(elementToStore).filter(Boolean);
+      if (found.length) {
+        found.sort((a, b) => distanceM(pos, a) - distanceM(pos, b));
+        return found;
       }
     }
-    return null;
+    return [];
   }
 
   async function search(force = false) {
@@ -166,10 +209,12 @@ out center tags;`;
     searching = true;
     refreshBtn.disabled = true;
     try {
-      const found = await findNearest(position);
+      const found = await findNearby(position);
       lastQueryPos = { ...position };
-      store = found;
-      if (found) {
+      stores = found;
+      store = found[0] ?? null;
+      setNearbyOpen(false);
+      if (store) {
         setStatus("Nearest liquor store:");
       } else {
         setStatus(`No liquor stores found within ${formatDistance(SEARCH_RADII_M.at(-1))}.`, true);
@@ -249,6 +294,24 @@ out center tags;`;
     refreshBtn.hidden = false;
     await startHeading();
     startGeolocation();
+  });
+
+  nearbyToggle.addEventListener("click", () => setNearbyOpen(nearbyList.hidden));
+
+  nearbyList.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-index]");
+    if (!btn) return;
+    const picked = stores[Number(btn.dataset.index)];
+    if (!picked) return;
+    store = picked;
+    setStatus(picked === stores[0] ? "Nearest liquor store:" : "Selected store:");
+    setNearbyOpen(false);
+    render();
+  });
+
+  // Tap anywhere else to close the dropdown.
+  document.addEventListener("click", (e) => {
+    if (!nearbyList.hidden && !nearbyEl.contains(e.target)) setNearbyOpen(false);
   });
 
   refreshBtn.addEventListener("click", () => {
