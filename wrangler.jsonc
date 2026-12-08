@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "liqua-sto",
+  "compatibility_date": "2026-12-08",
+  // Static site: serve the repo root as assets. Files listed in .assetsignore are excluded.
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "404-page"
+  }
+}
