@@ -58,25 +58,24 @@ header h1 {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  transition: transform 120ms linear;
-  will-change: transform;
 }
 
-.cardinal {
+/* Static bezel ticks at the four quarter points. */
+.tick {
   position: absolute;
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--muted);
+  background: var(--muted);
+  border-radius: 2px;
 }
-.cardinal.n { top: 10px; left: 50%; transform: translateX(-50%); color: var(--accent); }
-.cardinal.s { bottom: 10px; left: 50%; transform: translateX(-50%); }
-.cardinal.e { right: 12px; top: 50%; transform: translateY(-50%); }
-.cardinal.w { left: 12px; top: 50%; transform: translateY(-50%); }
+.tick.top, .tick.bottom { left: 50%; width: 4px; height: 18px; transform: translateX(-50%); }
+.tick.left, .tick.right { top: 50%; width: 18px; height: 4px; transform: translateY(-50%); }
+.tick.top { top: 8px; }
+.tick.bottom { bottom: 8px; }
+.tick.left { left: 8px; }
+.tick.right { right: 8px; }
 
 .needle {
   position: absolute;
   inset: 0;
-  transition: transform 200ms ease-out;
   will-change: transform;
   opacity: 0.25;
 }

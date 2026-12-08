@@ -14,7 +14,6 @@
 
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
-  const dialEl = $("dial");
   const needleEl = $("needle");
   const statusEl = $("status");
   const storeNameEl = $("storeName");
@@ -71,15 +70,41 @@
     statusEl.classList.toggle("error", isError);
   }
 
-  function render() {
-    // Dial rotates opposite to heading so "N" stays pointing at true north.
-    const h = heading ?? 0;
-    dialEl.style.transform = `rotate(${-h}deg)`;
+  // ---------- Needle animation ----------
+  // The bezel is static, so the needle's screen angle is (bearing - heading).
+  // Sensor updates are noisy and frequent; tween toward the target along the
+  // shortest arc so the needle moves smoothly and never spins the long way round.
+  let targetAngle = 0;
+  let shownAngle = 0;
+  let rafId = null;
+  const SMOOTHING = 0.18; // fraction of the remaining arc covered per frame
 
+  function shortestDelta(from, to) {
+    return ((to - from + 540) % 360) - 180;
+  }
+
+  function animateNeedle() {
+    const delta = shortestDelta(shownAngle, targetAngle);
+    if (Math.abs(delta) < 0.05) {
+      shownAngle = targetAngle;
+      rafId = null;
+    } else {
+      shownAngle = (shownAngle + delta * SMOOTHING + 360) % 360;
+      rafId = requestAnimationFrame(animateNeedle);
+    }
+    needleEl.style.transform = `rotate(${shownAngle}deg)`;
+  }
+
+  function setNeedle(angle) {
+    targetAngle = (angle + 360) % 360;
+    if (rafId === null) rafId = requestAnimationFrame(animateNeedle);
+  }
+
+  function render() {
     if (store && position) {
       const brg = bearingDeg(position, store);
       const dist = distanceM(position, store);
-      needleEl.style.transform = `rotate(${brg}deg)`;
+      setNeedle(brg - (heading ?? 0));
       needleEl.classList.add("active");
 
       storeNameEl.textContent = store.name;
@@ -98,7 +123,7 @@
 
     headingNoteEl.hidden = heading !== null;
     headingNoteEl.textContent =
-      "No compass heading available — the dial is fixed with north up. Hold the phone flat and face north to orient yourself.";
+      "No compass heading available — the needle shows the bearing from north (top of the dial). Face north to orient yourself.";
 
     renderNearby();
   }
@@ -244,9 +269,14 @@ out center tags;`;
         search();
       },
       (err) => {
+        const standalone =
+          navigator.standalone === true ||
+          window.matchMedia("(display-mode: standalone)").matches;
         const msg =
           err.code === err.PERMISSION_DENIED
-            ? "Location permission denied. Allow location for this site (iOS: tap the 'aA' icon in the address bar → Website Settings → Location → Allow), then tap Refresh."
+            ? standalone
+              ? "Location permission denied. Open Settings → Privacy & Security → Location Services, find Liqua-Sto (or Safari Websites) and set it to While Using, then tap Refresh."
+              : "Location permission denied. Allow location for this site (iOS: tap the 'aA' icon in the address bar → Website Settings → Location → Allow), then tap Refresh."
             : "Couldn't get your location. Make sure Location Services is on, then tap Refresh.";
         setStatus(msg, true);
       },
@@ -292,8 +322,11 @@ out center tags;`;
   startBtn.addEventListener("click", async () => {
     startBtn.hidden = true;
     refreshBtn.hidden = false;
-    await startHeading();
+    // Location first, synchronously inside the tap: iOS shows one system
+    // permission dialog at a time, and in a home-screen app a geolocation
+    // request made after the motion prompt can be dropped as "denied".
     startGeolocation();
+    await startHeading();
   });
 
   nearbyToggle.addEventListener("click", () => setNearbyOpen(nearbyList.hidden));
