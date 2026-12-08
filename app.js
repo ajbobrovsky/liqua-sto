@@ -30,6 +30,7 @@
   let store = null;         // { name, lat, lon, tags }
   let heading = null;       // device heading in degrees clockwise from north, or null
   let searching = false;
+  let geoWatchId = null;
 
   // ---------- Geometry ----------
   const toRad = (d) => (d * Math.PI) / 180;
@@ -190,7 +191,8 @@ out center tags;`;
       return;
     }
     setStatus("Getting your location…");
-    navigator.geolocation.watchPosition(
+    if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = navigator.geolocation.watchPosition(
       (p) => {
         position = { lat: p.coords.latitude, lon: p.coords.longitude };
         render();
@@ -199,8 +201,8 @@ out center tags;`;
       (err) => {
         const msg =
           err.code === err.PERMISSION_DENIED
-            ? "Location permission denied. Allow location access and reload."
-            : "Couldn't get your location. Make sure GPS is on and you're on HTTPS.";
+            ? "Location permission denied. Allow location for this site (iOS: tap the 'aA' icon in the address bar → Website Settings → Location → Allow), then tap Refresh."
+            : "Couldn't get your location. Make sure Location Services is on, then tap Refresh.";
         setStatus(msg, true);
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
@@ -249,7 +251,14 @@ out center tags;`;
     startGeolocation();
   });
 
-  refreshBtn.addEventListener("click", () => search(true));
+  refreshBtn.addEventListener("click", () => {
+    // No fix yet (permission was denied or GPS failed): retry geolocation.
+    if (!position) {
+      startGeolocation();
+      return;
+    }
+    search(true);
+  });
 
   render();
 })();
