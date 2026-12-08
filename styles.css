@@ -37,9 +37,10 @@ html, body {
 }
 
 body {
-  /* Painted-sky fallback. Drop a plate at images/bg.jpg to replace it. */
+  /* Painted plate over a sky-gradient fallback. No `fixed`: iOS Safari
+     sizes fixed backgrounds to the document instead of the viewport. */
   background:
-    url("images/bg.jpg") center / cover no-repeat fixed,
+    url("images/bg.jpg") center top / cover no-repeat,
     radial-gradient(ellipse 90% 35% at 85% 28%, rgba(255, 140, 40, 0.35), transparent 70%),
     radial-gradient(ellipse 70% 30% at 15% 32%, rgba(255, 120, 30, 0.12), transparent 70%),
     linear-gradient(180deg, #1a1710 0%, #0f1119 35%, #0b0d14 60%, #16110b 100%);
@@ -360,6 +361,14 @@ footer {
   color: var(--cream-dim);
   font-size: 0.95rem;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+footer small {
+  display: inline-block;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(8, 6, 4, 0.6);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 footer a { color: inherit; }
 footer::after {
