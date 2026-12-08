@@ -3,5 +3,6 @@
 .assetsignore
 wrangler.jsonc
 CLAUDE.md
+design
 README.md
 node_modules

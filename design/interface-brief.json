@@ -1,0 +1,107 @@
+{
+  "task": "Design a single-screen mobile web app interface. Produce a high-fidelity UI mockup of the main screen in portrait phone orientation.",
+  "app": {
+    "name": "Liqua-Sto",
+    "purpose": "A compass that points to the nearest liquor store from the user's current location.",
+    "platform": "Mobile web app (iPhone, fullscreen home-screen app). Portrait only.",
+    "tone": "Simple, utilitarian, slightly playful. One job: show the needle."
+  },
+  "canvas": {
+    "aspect_ratio": "9:19.5 (iPhone portrait)",
+    "suggested_size_px": "1179x2556",
+    "safe_areas": "Leave room at the top for the status bar and at the bottom for the home indicator. No browser chrome: this runs fullscreen."
+  },
+  "style_direction": {
+    "FILL_ME_IN": "dark and serious pirate-themed cartoon compass interface, similar to Sea of Theives art style",
+    "current_look_for_reference": {
+      "theme": "dark",
+      "background": "#121212",
+      "panel": "#1e1e1e",
+      "text": "#f2f2f2",
+      "muted_text": "#9a9a9a",
+      "accent": "#e0a526 (amber/gold)",
+      "needle_tip": "#e53935 (red)",
+      "needle_tail": "#cfcfcf (light grey)",
+      "font": "system sans-serif",
+      "shape_language": "pill buttons, soft shadows, flat surfaces"
+    }
+  },
+  "layout": {
+    "description": "Vertical stack, horizontally centered. The compass is the hero and takes the middle third of the screen.",
+    "order_top_to_bottom": [
+      "status_bar_area",
+      "header",
+      "compass",
+      "result_text",
+      "action_buttons",
+      "footer_attribution"
+    ],
+    "overlay": "nearby_dropdown (pinned top-right corner, floats above everything)"
+  },
+  "components": {
+    "header": {
+      "title": "Liqua-Sto",
+      "title_style": "Large, bold, uses the accent color.",
+      "tagline": "Points you to the nearest liquor store.",
+      "tagline_style": "Small, muted color, directly under the title."
+    },
+    "compass": {
+      "shape": "Circular dial, about 78% of screen width, centered.",
+      "bezel": "A raised rim around the dial. Four short tick marks on the rim at 12, 3, 6 and 9 o'clock. These are fixed and do not rotate. NO letters (no N/E/S/W).",
+      "face": "Flat or subtly radial-shaded disc inside the bezel. No markings other than the ticks and the needle.",
+      "needle": {
+        "description": "A single long needle pivoting on the center, pointing at the store. This is the only moving element.",
+        "tip_half": "Pointed, colored (red in the current build). This end points toward the store.",
+        "tail_half": "Pointed, neutral/light color. Opposite the tip.",
+        "length": "Nearly the full diameter of the face.",
+        "example_angle_for_mockup": "Pointing to roughly 2 o'clock (about 60 degrees clockwise from top)."
+      },
+      "hub": "Small circle at the exact center, over the needle, outlined in the accent color."
+    },
+    "result_text": {
+      "label": "Nearest liquor store:",
+      "label_style": "Small, muted.",
+      "store_name": "Margaritas To Go",
+      "store_name_style": "Large, bold, primary text color.",
+      "details": "1.5 km away · bearing 117°",
+      "details_style": "Medium size, primary text color."
+    },
+    "action_buttons": {
+      "layout": "Two pill-shaped buttons side by side, centered.",
+      "buttons": [
+        { "label": "Refresh", "style": "secondary, outlined or dark fill" },
+        { "label": "Open in Maps", "style": "secondary, same as Refresh" }
+      ],
+      "note": "Before the first search there is a single primary button labeled 'Start' in the accent color instead of these two. Show the post-search state in the main mockup."
+    },
+    "nearby_dropdown": {
+      "position": "Top-right corner, floating, with a small shadow.",
+      "collapsed": "A small pill button labeled 'Nearby ▾'.",
+      "expanded": "A panel below the pill listing the 5 closest stores. Each row: store name on the left (truncated with an ellipsis if long), distance on the right in muted text. The currently targeted store row is highlighted in the accent color.",
+      "example_rows": [
+        { "name": "Margaritas To Go", "distance": "1.5 km", "selected": true },
+        { "name": "Total Wine & More", "distance": "2.1 km" },
+        { "name": "Corner Liquors", "distance": "2.8 km" },
+        { "name": "Spec's Wine, Spirits & Finer Foods", "distance": "3.4 km" },
+        { "name": "Bottle Shop", "distance": "4.0 km" }
+      ],
+      "mockup_instruction": "Show the collapsed pill in the main mockup. Optionally produce a second mockup with it expanded."
+    },
+    "footer_attribution": {
+      "text": "Store data © OpenStreetMap contributors, via Overpass API.",
+      "style": "Very small, muted, bottom of screen, centered."
+    }
+  },
+  "states_to_optionally_mock": [
+    { "name": "initial", "description": "Needle faded/greyed out, status text 'Tap Start to find the nearest store.', a single accent-colored 'Start' button." },
+    { "name": "searching", "description": "Needle faded, status text 'Searching within 2 km…'." },
+    { "name": "error", "description": "Status text in a red/danger color, e.g. 'Location permission denied…', only the Refresh button visible." }
+  ],
+  "constraints": [
+    "Everything must be implementable in plain HTML/CSS: flat shapes, gradients, shadows, and simple SVG. Avoid photorealistic 3D rendering or textures that could not be reproduced with CSS/SVG.",
+    "Keep text legible at phone size. Minimum body text roughly 16px equivalent.",
+    "Maintain strong contrast between the needle tip and the dial face: the needle direction is the entire point of the app.",
+    "Do not add a map, a list of many stores, or any extra screens. One screen."
+  ],
+  "deliverable": "One portrait phone mockup of the main (post-search) state. Optionally: the expanded Nearby dropdown and the initial state as additional images."
+}

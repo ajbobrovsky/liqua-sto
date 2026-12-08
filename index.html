@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#121212">
+  <meta name="theme-color" content="#0c0f16">
   <title>Liqua-Sto</title>
 
   <!-- Add to Home Screen -->
@@ -15,6 +15,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alegreya:ital,wght@0,500;0,800;1,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -25,8 +28,7 @@
     </div>
 
     <header>
-      <h1>Liqua-Sto</h1>
-      <p class="tagline">Points you to the nearest liquor store.</p>
+      <h1>liqua sto</h1>
     </header>
 
     <section class="compass-wrap" aria-live="polite">
@@ -38,8 +40,12 @@
         <div class="dial" id="dial">
           <div class="needle" id="needle">
             <svg viewBox="0 0 100 100" aria-hidden="true">
-              <polygon points="50,6 41,50 59,50" fill="var(--needle)"/>
-              <polygon points="50,94 41,50 59,50" fill="var(--needle-tail)"/>
+              <!-- tip (points at the store): two halves for a bevelled look -->
+              <polygon points="50,4 45.5,50 50,50" fill="var(--needle-dark)"/>
+              <polygon points="50,4 54.5,50 50,50" fill="var(--needle)"/>
+              <!-- tail -->
+              <polygon points="50,96 45.5,50 50,50" fill="var(--tail-dark)"/>
+              <polygon points="50,96 54.5,50 50,50" fill="var(--tail)"/>
             </svg>
           </div>
         </div>
