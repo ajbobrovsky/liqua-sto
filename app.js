@@ -9,8 +9,14 @@
     "https://overpass.kumi.systems/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   ];
-  const SEARCH_RADII_M = [2000, 5000, 15000, 40000];
+  // Two radii are queried in parallel: the small one usually answers fast in
+  // towns; the large one covers rural areas and replaces the small result.
+  const SEARCH_RADII_M = [5000, 40000];
   const REQUERY_DISTANCE_M = 250; // re-search when the user has moved this far
+  const FETCH_TIMEOUT_MS = 12000;  // give up on a mirror after this long
+  const HEDGE_DELAY_MS = 1500;     // start the next mirror if the previous hasn't answered yet
+  const CACHE_KEY = "liqua-sto:lastResult";
+  const CACHE_REUSE_M = 2000;      // show cached stores instantly if we're this close to where they were fetched
 
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
@@ -21,7 +27,13 @@
   const headingNoteEl = $("headingNote");
   const startBtn = $("startBtn");
   const refreshBtn = $("refreshBtn");
-  const mapsLink = $("mapsLink");
+  const mapsBtn = $("mapsBtn");
+  const mapsDialog = $("mapsDialog");
+  const mapsAddress = $("mapsAddress");
+  const mapsApple = $("mapsApple");
+  const mapsGoogle = $("mapsGoogle");
+  const mapsWaze = $("mapsWaze");
+  const mapsCancel = $("mapsCancel");
   const nearbyEl = $("nearby");
   const nearbyToggle = $("nearbyToggle");
   const nearbyList = $("nearbyList");
@@ -112,13 +124,13 @@
       storeMetaEl.textContent = `${formatDistance(dist)} away · bearing ${Math.round(brg)}°`;
       storeMetaEl.hidden = false;
 
-      mapsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${store.lat},${store.lon}`;
-      mapsLink.hidden = false;
+      mapsBtn.hidden = false;
     } else {
       needleEl.classList.remove("active");
       storeNameEl.hidden = true;
       storeMetaEl.hidden = true;
-      mapsLink.hidden = true;
+      mapsBtn.hidden = true;
+      if (mapsDialog.open) mapsDialog.close();
     }
 
     headingNoteEl.hidden = heading !== null;
@@ -164,41 +176,80 @@
 
   // ---------- Overpass ----------
   function buildQuery(lat, lon, radius) {
-    return `[out:json][timeout:25];
-(
-  node["shop"="alcohol"](around:${radius},${lat},${lon});
-  way["shop"="alcohol"](around:${radius},${lat},${lon});
-);
-out center tags;`;
+    return `[out:json][timeout:15];
+nwr["shop"="alcohol"](around:${radius},${lat},${lon});
+out center tags qt;`;
   }
 
-  async function overpass(query) {
-    let lastErr;
-    for (const url of OVERPASS_ENDPOINTS) {
+  // Fetch from one mirror; resolves with parsed JSON or rejects. Aborts on signal/timeout.
+  async function fetchMirror(url, query, signal) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    const onOuterAbort = () => ctrl.abort();
+    signal.addEventListener("abort", onOuterAbort, { once: true });
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "data=" + encodeURIComponent(query),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(`Overpass ${res.status}`);
+      // Some mirrors return an HTML error page with HTTP 200; treat that as a failure.
+      const text = await res.text();
+      let data;
       try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "data=" + encodeURIComponent(query),
-        });
-        if (!res.ok) throw new Error(`Overpass ${res.status}`);
-        // Some mirrors return an HTML error page with HTTP 200; treat that as a failure.
-        const text = await res.text();
-        let data;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          throw new Error(`Overpass returned non-JSON from ${url}`);
-        }
-        if (!Array.isArray(data.elements)) {
-          throw new Error(data.remark || data.error || `Overpass bad response from ${url}`);
-        }
-        return data;
-      } catch (e) {
-        lastErr = e;
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Overpass returned non-JSON from ${url}`);
       }
+      if (!Array.isArray(data.elements)) {
+        throw new Error(data.remark || data.error || `Overpass bad response from ${url}`);
+      }
+      return data;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onOuterAbort);
     }
-    throw lastErr ?? new Error("Overpass unavailable");
+  }
+
+  // Hedged request: start mirrors a short delay apart, take the first good
+  // answer and abort the rest. Avoids waiting out a dead or slow mirror.
+  function overpass(query) {
+    return new Promise((resolve, reject) => {
+      const ctrl = new AbortController();
+      let pending = 0, started = 0, settled = false, lastErr;
+      const timers = [];
+
+      const startNext = () => {
+        if (settled || started >= OVERPASS_ENDPOINTS.length) return;
+        const url = OVERPASS_ENDPOINTS[started++];
+        pending++;
+        fetchMirror(url, query, ctrl.signal).then(
+          (data) => {
+            if (settled) return;
+            settled = true;
+            timers.forEach(clearTimeout);
+            ctrl.abort();
+            resolve(data);
+          },
+          (e) => {
+            lastErr = e;
+            pending--;
+            if (settled) return;
+            if (started < OVERPASS_ENDPOINTS.length) startNext();
+            else if (pending === 0) {
+              settled = true;
+              reject(lastErr ?? new Error("Overpass unavailable"));
+            }
+          }
+        );
+        if (started < OVERPASS_ENDPOINTS.length) {
+          timers.push(setTimeout(startNext, HEDGE_DELAY_MS));
+        }
+      };
+      startNext();
+    });
   }
 
   function elementToStore(el) {
@@ -213,18 +264,69 @@ out center tags;`;
     };
   }
 
-  // Returns stores sorted nearest-first (empty if none within the largest radius).
-  async function findNearby(pos) {
-    for (const radius of SEARCH_RADII_M) {
-      setStatus(`Searching within ${formatDistance(radius)}…`);
-      const data = await overpass(buildQuery(pos.lat, pos.lon, radius));
-      const found = (data.elements || []).map(elementToStore).filter(Boolean);
-      if (found.length) {
-        found.sort((a, b) => distanceM(pos, a) - distanceM(pos, b));
-        return found;
+  function sortByDistance(pos, list) {
+    return list.sort((a, b) => distanceM(pos, a) - distanceM(pos, b));
+  }
+
+  function elementsToStores(pos, data) {
+    return sortByDistance(pos, (data.elements || []).map(elementToStore).filter(Boolean));
+  }
+
+  // ---------- Result cache ----------
+  function loadCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+      if (c && c.pos && Array.isArray(c.stores)) return c;
+    } catch { /* ignore */ }
+    return null;
+  }
+
+  function saveCache(pos, list) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ pos, stores: list, at: Date.now() }));
+    } catch { /* storage full or disabled */ }
+  }
+
+  // Queries every radius in parallel. Calls onResult(stores) as soon as the
+  // smallest radius with hits answers, and again if a larger radius answers
+  // later (its result is a superset). Resolves when all queries are done.
+  async function findNearby(pos, onResult) {
+    setStatus(`Searching within ${formatDistance(SEARCH_RADII_M[0])}…`);
+    let bestRadius = -1;
+    let any = false;
+    const jobs = SEARCH_RADII_M.map(async (radius, i) => {
+      try {
+        const data = await overpass(buildQuery(pos.lat, pos.lon, radius));
+        const found = elementsToStores(pos, data);
+        if (found.length && i > bestRadius) {
+          bestRadius = i;
+          any = true;
+          onResult(found);
+        } else if (!found.length && i === SEARCH_RADII_M.length - 1 && !any) {
+          onResult([]); // largest radius answered and found nothing
+        }
+        return true;
+      } catch (e) {
+        console.warn(`radius ${radius} failed`, e);
+        return false;
       }
+    });
+    const ok = await Promise.all(jobs);
+    // Only trust "nothing nearby" if the largest radius actually answered.
+    if (!any && !ok.at(-1)) throw new Error("Overpass queries failed");
+  }
+
+  function applyResult(found, pos) {
+    stores = found;
+    store = found[0] ?? null;
+    setNearbyOpen(false);
+    if (store) {
+      setStatus("Nearest liquor store:");
+      saveCache(pos, found);
+    } else {
+      setStatus(`No liquor stores found within ${formatDistance(SEARCH_RADII_M.at(-1))}.`, true);
     }
-    return [];
+    render();
   }
 
   async function search(force = false) {
@@ -233,26 +335,81 @@ out center tags;`;
 
     searching = true;
     refreshBtn.disabled = true;
+    const pos = { ...position };
+
+    // Show the last result right away if we're still near where it was fetched.
+    const cached = loadCache();
+    const haveCached = cached && distanceM(cached.pos, pos) < CACHE_REUSE_M && cached.stores.length;
+    if (haveCached) {
+      stores = sortByDistance(pos, cached.stores);
+      store = stores[0];
+      setStatus("Nearest liquor store (updating…):");
+      render();
+    }
+
     try {
-      const found = await findNearby(position);
-      lastQueryPos = { ...position };
-      stores = found;
-      store = found[0] ?? null;
-      setNearbyOpen(false);
-      if (store) {
-        setStatus("Nearest liquor store:");
-      } else {
-        setStatus(`No liquor stores found within ${formatDistance(SEARCH_RADII_M.at(-1))}.`, true);
-      }
+      let got = false;
+      await findNearby(pos, (found) => { got = true; applyResult(found, pos); });
+      lastQueryPos = pos;
+      if (!got && !haveCached) applyResult([], pos);
     } catch (e) {
       console.error(e);
-      setStatus("Couldn't reach the store database. Check your connection and try Refresh.", true);
+      if (haveCached) {
+        setStatus("Nearest liquor store (offline, from last search):");
+      } else {
+        setStatus("Couldn't reach the store database. Check your connection and try Refresh.", true);
+      }
     } finally {
       searching = false;
       refreshBtn.disabled = false;
       render();
     }
   }
+
+  // ---------- Open in Maps ----------
+  // Builds a street address from OSM addr:* tags when the store has them.
+  function storeAddress(s) {
+    const t = s.tags || {};
+    const line1 = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
+    const line2 = [t["addr:city"], t["addr:postcode"]].filter(Boolean).join(" ");
+    return [line1, line2].filter(Boolean).join(", ");
+  }
+
+  // All three accept coordinates, which are exact; the address (when known) is
+  // only used as the pin label so the right app can't mis-geocode it.
+  function mapsUrls(s) {
+    const ll = `${s.lat},${s.lon}`;
+    const label = encodeURIComponent(s.name);
+    return {
+      // Universal link: opens the Apple Maps app on iOS, the web map elsewhere.
+      apple: `https://maps.apple.com/?daddr=${ll}&q=${label}`,
+      // Universal link: opens the Google Maps app if installed, else the website.
+      google: `https://www.google.com/maps/dir/?api=1&destination=${ll}`,
+      // Universal link: opens Waze if installed, else its website.
+      waze: `https://waze.com/ul?ll=${ll}&navigate=yes`,
+    };
+  }
+
+  function openMapsChooser() {
+    if (!store) return;
+    const urls = mapsUrls(store);
+    mapsApple.href = urls.apple;
+    mapsGoogle.href = urls.google;
+    mapsWaze.href = urls.waze;
+    const addr = storeAddress(store);
+    mapsAddress.textContent = addr ? `${store.name} · ${addr}` : store.name;
+    mapsAddress.hidden = false;
+    if (typeof mapsDialog.showModal === "function") mapsDialog.showModal();
+    else mapsDialog.setAttribute("open", "");
+  }
+
+  mapsBtn.addEventListener("click", openMapsChooser);
+  mapsCancel.addEventListener("click", () => mapsDialog.close());
+  // Close when a choice is tapped (the link itself hands off to the app) or
+  // when tapping the backdrop.
+  mapsDialog.addEventListener("click", (e) => {
+    if (e.target.closest("a") || e.target === mapsDialog) mapsDialog.close();
+  });
 
   // ---------- Geolocation ----------
   function startGeolocation() {
@@ -262,6 +419,18 @@ out center tags;`;
     }
     setStatus("Getting your location…");
     if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+    // A cached / network fix usually arrives in well under a second; use it to
+    // start the search while the GPS warms up. The watch below refines it.
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (position) return; // the accurate watch already answered
+        position = { lat: p.coords.latitude, lon: p.coords.longitude };
+        render();
+        search();
+      },
+      () => { /* fall through to the watch's own error handling */ },
+      { enableHighAccuracy: false, maximumAge: 600000, timeout: 5000 }
+    );
     geoWatchId = navigator.geolocation.watchPosition(
       (p) => {
         position = { lat: p.coords.latitude, lon: p.coords.longitude };

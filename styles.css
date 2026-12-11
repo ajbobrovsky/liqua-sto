@@ -296,6 +296,42 @@ button.primary::before { background: linear-gradient(180deg, #3b2b12, #1d1408); 
 button:active, .button:active { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6)) brightness(0.9); }
 button:disabled { opacity: 0.5; cursor: default; }
 
+/* ---- Open in Maps chooser ---- */
+.maps-dialog {
+  width: min(88vw, 22rem);
+  margin: auto;
+  padding: 1.1rem 1rem 1rem;
+  color: var(--cream);
+  background: linear-gradient(180deg, #211a12, #130e08);
+  border: 2px solid var(--gold-dark);
+  outline: 1px solid rgba(0, 0, 0, 0.7);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+  text-align: center;
+}
+.maps-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.maps-dialog h3 { margin: 0 0 0.35rem; color: var(--gold-light); }
+.maps-address { margin: 0 0 0.9rem; color: var(--muted); font-size: 0.95rem; }
+.maps-apps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.maps-apps a {
+  display: block;
+  padding: 0.85rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--cream);
+  text-decoration: none;
+  background: rgba(227, 169, 44, 0.12);
+  border: 1px solid var(--gold-dark);
+  border-radius: 4px;
+}
+.maps-apps a:active { background: rgba(227, 169, 44, 0.25); }
+.maps-cancel {
+  --chamfer: 8px;
+  margin-top: 0.9rem;
+  padding: 0.5rem 1.4rem;
+  font-size: 1.05rem;
+}
+
 /* ---- Nearby stores tile ---- */
 .nearby {
   position: fixed;

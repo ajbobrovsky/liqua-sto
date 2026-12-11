@@ -63,8 +63,19 @@
     <section class="controls">
       <button id="startBtn" class="primary">Start</button>
       <button id="refreshBtn" hidden>Refresh</button>
-      <a id="mapsLink" class="button" target="_blank" rel="noopener" hidden>Open in Maps</a>
+      <button id="mapsBtn" hidden>Open in Maps</button>
     </section>
+
+    <dialog id="mapsDialog" class="maps-dialog" aria-labelledby="mapsDialogTitle">
+      <h3 id="mapsDialogTitle">Open in…</h3>
+      <p class="maps-address" id="mapsAddress" hidden></p>
+      <ul class="maps-apps">
+        <li><a id="mapsApple" href="#" rel="noopener">Apple Maps</a></li>
+        <li><a id="mapsGoogle" href="#" rel="noopener">Google Maps</a></li>
+        <li><a id="mapsWaze" href="#" rel="noopener">Waze</a></li>
+      </ul>
+      <button id="mapsCancel" class="maps-cancel" type="button">Cancel</button>
+    </dialog>
 
     <footer>
       <small>Store data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, via Overpass API.</small>
