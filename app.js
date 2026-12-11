@@ -37,6 +37,8 @@
   const nearbyEl = $("nearby");
   const nearbyToggle = $("nearbyToggle");
   const nearbyList = $("nearbyList");
+  const music = $("music");
+  const musicToggle = $("musicToggle");
 
   const NEARBY_COUNT = 5;
 
@@ -488,9 +490,44 @@ out center tags qt;`;
   }
 
   // ---------- Wire up ----------
+  // ---------- Music ----------
+  // Browsers only allow audio to start from a user gesture, so playback begins
+  // on the Start tap and loops from there. The toggle remembers a mute.
+  const MUSIC_KEY = "liqua-sto:musicMuted";
+  let musicMuted = localStorage.getItem(MUSIC_KEY) === "1";
+
+  function renderMusic() {
+    musicToggle.setAttribute("aria-pressed", String(!musicMuted));
+    musicToggle.setAttribute("aria-label", musicMuted ? "Play music" : "Mute music");
+    musicToggle.title = musicMuted ? "Play music" : "Mute music";
+    musicToggle.classList.toggle("muted", musicMuted);
+  }
+
+  function startMusic() {
+    musicToggle.hidden = false;
+    renderMusic();
+    if (musicMuted) return;
+    music.play().catch(() => { /* blocked or missing file: the toggle can retry */ });
+  }
+
+  musicToggle.addEventListener("click", () => {
+    musicMuted = !musicMuted;
+    localStorage.setItem(MUSIC_KEY, musicMuted ? "1" : "0");
+    renderMusic();
+    if (musicMuted) music.pause();
+    else music.play().catch(() => {});
+  });
+
+  // Pause when the page is hidden so it doesn't keep playing in the background.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) music.pause();
+    else if (!musicMuted && !musicToggle.hidden) music.play().catch(() => {});
+  });
+
   startBtn.addEventListener("click", async () => {
     startBtn.hidden = true;
     refreshBtn.hidden = false;
+    startMusic();
     // Location first, synchronously inside the tap: iOS shows one system
     // permission dialog at a time, and in a home-screen app a geolocation
     // request made after the motion prompt can be dropped as "denied".

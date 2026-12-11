@@ -22,6 +22,9 @@
 </head>
 <body>
   <main class="app">
+    <button id="musicToggle" class="music-toggle" aria-pressed="true" aria-label="Mute music" title="Mute music" hidden>♪</button>
+    <audio id="music" src="audio/drunken-sailor.mp3" loop preload="none"></audio>
+
     <div class="nearby" id="nearby" hidden>
       <button id="nearbyToggle" class="nearby-toggle" aria-expanded="false" aria-controls="nearbyList">Nearby ▾</button>
       <ul id="nearbyList" class="nearby-list" hidden></ul>

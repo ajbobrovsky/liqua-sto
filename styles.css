@@ -343,6 +343,18 @@ button:disabled { opacity: 0.5; cursor: default; }
   align-items: flex-end; /* keep the pill pinned right when the list opens */
   text-align: left;
 }
+.music-toggle {
+  --chamfer: 8px;
+  position: fixed;
+  top: calc(0.9rem + env(safe-area-inset-top));
+  left: calc(0.9rem + env(safe-area-inset-left));
+  z-index: 10;
+  width: 2.6rem;
+  padding: 0.5rem 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.music-toggle.muted { opacity: 0.55; text-decoration: line-through; }
 .nearby-toggle {
   --chamfer: 8px;
   padding: 0.5rem 1.1rem;
